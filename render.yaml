@@ -1,12 +1,46 @@
 services:
   - type: web
-    name: webhook-mini
+    name: webhook-engine-web
     runtime: python
-    plan: free
     buildCommand: pip install -r requirements.txt
-    startCommand: uvicorn main:app --host 0.0.0.0 --port $PORT
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
     envVars:
+      - key: DATABASE_URL
+        fromDatabase:
+          name: webhook-db
+          property: connectionString
       - key: ADMIN_TOKEN
         generateValue: true
       - key: WEBHOOK_SECRET
         generateValue: true
+      - key: DB_POOL_MIN
+        value: "1"
+      - key: DB_POOL_MAX
+        value: "4"
+
+  - type: worker
+    name: webhook-engine-worker
+    runtime: python
+    buildCommand: pip install -r requirements.txt
+    startCommand: python -m app.worker --worker-id worker-1
+    envVars:
+      - key: DATABASE_URL
+        fromDatabase:
+          name: webhook-db
+          property: connectionString
+      - key: ADMIN_TOKEN
+        fromDatabase:
+          name: webhook-engine-web
+          property: ADMIN_TOKEN
+      - key: WEBHOOK_SECRET
+        fromDatabase:
+          name: webhook-engine-web
+          property: WEBHOOK_SECRET
+      - key: DB_POOL_MIN
+        value: "1"
+      - key: DB_POOL_MAX
+        value: "4"
+
+databases:
+  - name: webhook-db
+    plan: free
