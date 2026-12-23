@@ -4,7 +4,7 @@ import os
 import random
 import uuid
 from datetime import datetime, timedelta, timezone
-from app.db import create_pool
+from db import create_pool
 
 GLOBAL_IN_FLIGHT_CAP = int(os.getenv("GLOBAL_IN_FLIGHT_CAP", "8"))
 
@@ -182,7 +182,10 @@ async def process_job(pool, worker_id: str, row):
 
     async with pool.acquire() as conn:
         await conn.execute(
-            "UPDATE webhook_jobs SET state='running', updated_at=now() WHERE job_id=$1 AND lease_owner=$2 AND lease_until > now()",
+            """
+            UPDATE webhook_jobs SET state='running', updated_at=now()
+            WHERE job_id=$1 AND lease_owner=$2 AND lease_until > now()
+            """,
             job_id, worker_id,
         )
         if await is_cancelled(conn, job_id):
@@ -234,7 +237,10 @@ async def process_job(pool, worker_id: str, row):
             return
 
         fenced = await conn.fetchval(
-            "SELECT 1 FROM webhook_jobs WHERE job_id=$1 AND lease_owner=$2 AND lease_until > now()",
+            """
+            SELECT 1 FROM webhook_jobs
+            WHERE job_id=$1 AND lease_owner=$2 AND lease_until > now()
+            """,
             job_id, worker_id,
         )
         if not fenced:
@@ -279,11 +285,19 @@ async def process_job(pool, worker_id: str, row):
         if row["aggregate_id"] and row["sequence_num"] is not None:
             next_seq = row["sequence_num"] + 1
             await conn.execute(
-                "UPDATE aggregate_buffers SET expected_seq = GREATEST(expected_seq, $2), gap_deadline = NULL, updated_at=now() WHERE aggregate_id=$1",
+                """
+                UPDATE aggregate_buffers
+                SET expected_seq = GREATEST(expected_seq, $2), gap_deadline = NULL, updated_at=now()
+                WHERE aggregate_id=$1
+                """,
                 row["aggregate_id"], next_seq,
             )
             await conn.execute(
-                "UPDATE webhook_jobs SET state='queued', updated_at=now() WHERE aggregate_id=$1 AND state='buffered' AND sequence_num=$2",
+                """
+                UPDATE webhook_jobs
+                SET state='queued', updated_at=now()
+                WHERE aggregate_id=$1 AND state='buffered' AND sequence_num=$2
+                """,
                 row["aggregate_id"], next_seq,
             )
 
@@ -303,16 +317,22 @@ async def _schedule_retry(conn, row, err: str, delay_sec: float):
     )
     await log_event(conn, job_id, "retry", "scheduled", f"{err} in {delay_sec:.2f}s")
 
+async def worker_loop(pool, worker_id: str, stop_event: asyncio.Event):
+    while not stop_event.is_set():
+        row = await claim_job(pool, worker_id)
+        if not row:
+            try:
+                await asyncio.wait_for(stop_event.wait(), timeout=0.35)
+            except asyncio.TimeoutError:
+                pass
+            continue
+        await process_job(pool, worker_id, row)
+
 async def run_loop(worker_id: str):
     pool = await create_pool()
     stop_event = asyncio.Event()
     try:
-        while not stop_event.is_set():
-            row = await claim_job(pool, worker_id)
-            if not row:
-                await asyncio.sleep(0.35)
-                continue
-            await process_job(pool, worker_id, row)
+        await worker_loop(pool, worker_id, stop_event)
     finally:
         await pool.close()
 
