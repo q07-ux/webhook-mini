@@ -1,6 +1,6 @@
 services:
   - type: web
-    name: mini-chaos-console
+    name: webhook-mini
     runtime: python
     plan: free
     buildCommand: pip install -r requirements.txt
