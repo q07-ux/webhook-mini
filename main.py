@@ -10,6 +10,7 @@ import httpx
 from fastapi import FastAPI, Header, HTTPException, Request
 from fastapi.responses import HTMLResponse, PlainTextResponse
 from db import create_pool
+from worker import worker_loop
 
 SECRET = os.getenv("WEBHOOK_SECRET", "dev-secret").encode()
 ADMIN_TOKEN = os.getenv("ADMIN_TOKEN", "dev-token")
