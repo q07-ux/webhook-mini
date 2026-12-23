@@ -9,7 +9,7 @@ from datetime import datetime, timedelta, timezone
 import httpx
 from fastapi import FastAPI, Header, HTTPException, Request
 from fastapi.responses import HTMLResponse, PlainTextResponse
-from app.db import create_pool
+from db import create_pool
 
 SECRET = os.getenv("WEBHOOK_SECRET", "dev-secret").encode()
 ADMIN_TOKEN = os.getenv("ADMIN_TOKEN", "dev-token")
